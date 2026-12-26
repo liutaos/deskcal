@@ -1,0 +1,19 @@
+# Rust build output
+/target
+
+# Compiled binaries & debug symbols
+*.exe
+*.pdb
+*.dll
+*.lib
+*.obj
+*.res
+*.exp
+*.ilk
+*.d
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

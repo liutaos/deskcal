@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DeskCal</title>
+<style>
+:root{
+  --op:0.88;
+  --accent:#63b3ff;
+  --accent-soft:rgba(99,179,255,.16);
+  --text:#eef2f8;
+  --muted:#8b97ab;
+  --dim:#5d687b;
+  --line:rgba(255,255,255,.075);
+  --card:rgba(255,255,255,.035);
+}
+*{box-sizing:border-box;margin:0;padding:0;user-select:none}
+html,body{width:100%;height:100%;overflow:hidden;background:transparent;color:var(--text);
+  font-family:"Segoe UI Variable","Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
+  font-size:13px;-webkit-font-smoothing:antialiased}
+#app{width:100%;height:100%;display:flex;flex-direction:column;position:relative;cursor:grab}
+#app.dragging{cursor:grabbing}
+.shell{width:100%;height:100%;border-radius:16px;display:flex;flex-direction:column;
+  background:linear-gradient(155deg,rgba(27,32,44,var(--op)),rgba(13,16,23,var(--op)));
+  border:1px solid rgba(255,255,255,.09);
+  box-shadow:0 16px 44px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.055);
+  backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);
+  overflow:hidden}
+
+/* 常驻栏 */
+.bar{display:flex;align-items:stretch;padding:11px 12px 10px 15px;min-height:88px;flex:0 0 auto;gap:4px}
+.zone{display:flex;flex-direction:column;justify-content:center;cursor:pointer;border-radius:10px;
+  transition:background .14s;position:relative}
+.zone:hover{background:rgba(255,255,255,.045)}
+.zone.active{background:rgba(99,179,255,.09)}
+.zone-date{flex:1 1 auto;min-width:0;padding:0 8px 0 0}
+.zone-weather{flex:0 0 auto;padding:0 8px;align-items:flex-end}
+.clock{font-size:34px;font-weight:600;line-height:1.02;letter-spacing:-1.4px;font-variant-numeric:tabular-nums}
+.clock .sec{font-size:14px;font-weight:400;color:var(--dim);letter-spacing:0;margin-left:2px}
+.date-line{margin-top:6px;font-size:11px;color:var(--muted);display:flex;align-items:center;gap:5px;white-space:nowrap}
+.date-line .sep{color:var(--dim)}
+.badge{color:var(--accent);background:var(--accent-soft);border:1px solid rgba(99,179,255,.22);
+  padding:0 5px;border-radius:4px;font-size:9.5px;line-height:15px}
+.badge.holiday{color:#ffb4a8;background:rgba(255,132,110,.14);border-color:rgba(255,132,110,.24)}
+.wtop{display:flex;align-items:center;gap:4px;line-height:1}
+.wtop svg{width:30px;height:30px;flex:0 0 auto}
+.temp{font-size:28px;font-weight:550;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.wbot{margin-top:5px;font-size:10.5px;color:var(--muted);display:flex;align-items:center;gap:5px}
+.caret{font-size:9px;color:var(--dim);transition:transform .18s}
+.zone.active .caret{transform:rotate(180deg);color:var(--accent)}
+.gear{width:22px;height:22px;align-self:flex-start;margin-top:1px;border:0;border-radius:6px;
+  background:transparent;color:var(--dim);cursor:pointer;display:grid;place-items:center;flex:0 0 auto}
+.gear:hover{background:rgba(255,255,255,.08);color:var(--text)}
+.gear.active{color:var(--accent);background:var(--accent-soft)}
+.gear svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* 展开抽屉 */
+.drawer{display:none;border-top:1px solid var(--line);padding:12px 15px 14px;flex:0 0 auto}
+.drawer.open{display:block}
+.dhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
+.dtitle{font-size:12px;font-weight:600;letter-spacing:.3px;display:flex;align-items:center;gap:7px}
+.dtitle span.sub{font-size:10px;color:var(--dim);font-weight:400}
+.nav{display:flex;gap:3px;align-items:center}
+.nav button{width:22px;height:22px;border:0;border-radius:6px;background:transparent;color:var(--muted);
+  cursor:pointer;font-size:13px;line-height:1;display:grid;place-items:center}
+.nav button:hover{background:rgba(255,255,255,.08);color:var(--text)}
+.nav button.today-btn{width:auto;padding:0 7px;font-size:10.5px}
+.dow{display:grid;grid-template-columns:repeat(7,1fr);margin-bottom:4px}
+.dow div{text-align:center;font-size:9.5px;color:var(--dim);padding:2px 0}
+.dow div.we{color:#8e7c9a}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.cell{border-radius:8px;height:39px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:1px;position:relative}
+.cell:hover{background:rgba(255,255,255,.05)}
+.cell.other{opacity:.28}
+.cell .d{font-size:12px;font-weight:500;line-height:1.1;font-variant-numeric:tabular-nums}
+.cell.we .d{color:#c7b3d1}
+.cell .s{font-size:9px;color:var(--dim);line-height:1.1;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.cell .s.jq{color:#7cd6c4;font-weight:600}
+.cell .s.fest{color:#ffb4a8;font-weight:600}
+.cell.is-today{background:linear-gradient(145deg,rgba(99,179,255,.28),rgba(99,179,255,.12));
+  box-shadow:inset 0 0 0 1px rgba(99,179,255,.42)}
+.cell.is-today .d{color:#fff;font-weight:650}
+.cell.is-today .s{color:#b8dcff}
+.cell.work-tag::before{content:"班";position:absolute;top:2px;right:3px;font-size:7.5px;color:#ffb4a8;opacity:.8}
+
+/* 七日天气 */
+.days{display:flex;flex-direction:column;gap:3px}
+.day{display:grid;grid-template-columns:50px 22px 44px 1fr;align-items:center;gap:7px;
+  padding:5px 7px;border-radius:8px;background:var(--card);border:1px solid var(--line)}
+.day.now{background:var(--accent-soft);border-color:rgba(99,179,255,.24)}
+.day-name{font-size:11px;color:var(--text)}
+.day-name small{display:block;font-size:9px;color:var(--dim)}
+.day svg{width:20px;height:20px}
+.day-desc{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.range{display:flex;align-items:center;gap:6px;font-size:10.5px;font-variant-numeric:tabular-nums}
+.range .lo{color:var(--dim);width:26px;text-align:right}
+.range .hi{color:var(--text);width:26px}
+.track{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.09);position:relative}
+.fill{position:absolute;height:100%;border-radius:2px;background:linear-gradient(90deg,#5f9bff,#f6c76b)}
+
+/* 设置 */
+.settings-body{display:flex;flex-direction:column;gap:11px}
+.field label{display:block;font-size:10.5px;color:var(--muted);margin-bottom:6px}
+.search-row{display:flex;gap:6px}
+input[type=text]{flex:1;min-width:0;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);
+  border-radius:8px;padding:6px 9px;color:var(--text);font-size:11.5px;outline:none;font-family:inherit}
+input[type=text]:focus{border-color:rgba(99,179,255,.5)}
+.btn{border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.06);color:var(--text);
+  border-radius:8px;padding:6px 9px;font-size:10.5px;cursor:pointer;white-space:nowrap;font-family:inherit}
+.btn:hover{background:rgba(255,255,255,.12)}
+.btn.primary{background:rgba(99,179,255,.2);border-color:rgba(99,179,255,.35);color:#b9dcff}
+.results{display:flex;flex-direction:column;gap:2px;max-height:116px;overflow-y:auto}
+.res{padding:5px 8px;border-radius:7px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-size:11px}
+.res:hover{background:rgba(99,179,255,.14)}
+.res small{color:var(--dim);font-size:9.5px}
+.slider-row{display:flex;align-items:center;gap:10px}
+input[type=range]{flex:1;accent-color:var(--accent);height:4px}
+.val{font-size:10.5px;color:var(--muted);width:38px;text-align:right;font-variant-numeric:tabular-nums}
+.hint{font-size:9.5px;color:var(--dim);line-height:1.5}
+.st-foot{display:flex;justify-content:space-between;align-items:center;padding-top:6px;border-top:1px solid var(--line)}
+.st-foot .btn.danger{color:#ff9e92;border-color:rgba(255,132,110,.25);background:rgba(255,132,110,.08)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="shell">
+    <div class="bar" id="bar">
+      <div class="zone zone-date" id="zoneDate">
+        <div class="clock"><span id="hm">--:--</span><span class="sec" id="sec">:--</span></div>
+        <div class="date-line"><span id="dateText">--月--日</span><span class="sep">·</span><span id="lunarText">--</span><span class="caret">▾</span></div>
+      </div>
+      <div class="zone zone-weather" id="zoneWeather">
+        <div class="wtop"><span id="wIcon"></span><span class="temp" id="temp">--<small style="font-size:15px;color:var(--muted)">°</small></span></div>
+        <div class="wbot"><span id="wdesc">获取中</span><span class="caret">▾</span></div>
+      </div>
+      <button class="gear" id="gearBtn" title="设置">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+
+    <div class="drawer" id="panel-cal">
+      <div class="dhead">
+        <div class="dtitle"><span id="calTitle">----年--月</span><span class="sub" id="calSub"></span></div>
+        <div class="nav">
+          <button id="prevM" title="上月">‹</button>
+          <button class="today-btn" id="curM" title="回到本月">今</button>
+          <button id="nextM" title="下月">›</button>
+        </div>
+      </div>
+      <div class="dow"><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div class="we">六</div><div class="we">日</div></div>
+      <div class="grid" id="grid"></div>
+    </div>
+
+    <div class="drawer" id="panel-forecast">
+      <div class="dhead">
+        <div class="dtitle"><span id="fcCity">--</span><span class="sub">未来七日</span></div>
+        <div class="sub" id="fcUpdated"></div>
+      </div>
+      <div class="days" id="days"></div>
+    </div>
+
+    <div class="drawer" id="panel-settings">
+      <div class="dhead"><div class="dtitle">设置</div><button class="nav" id="stClose" style="font-size:16px;padding:0 5px">×</button></div>
+      <div class="settings-body">
+        <div class="field">
+          <label>城市（中文搜索，Open-Meteo 数据）</label>
+          <div class="search-row"><input type="text" id="cityInput" placeholder="如 上海"><button class="btn primary" id="searchBtn">搜索</button><button class="btn" id="locateBtn">定位</button></div>
+          <div class="results" id="results"></div>
+        </div>
+        <div class="field"><label>背景不透明度</label><div class="slider-row"><input type="range" id="opRange" min="45" max="100" value="88"><span class="val" id="opVal">88%</span></div></div>
+        <div class="field"><label>组件宽度</label><div class="slider-row"><input type="range" id="wRange" min="260" max="400" step="2" value="310"><span class="val" id="wVal">310</span></div></div>
+        <div class="field"><label>天气刷新间隔</label><div class="slider-row"><input type="range" id="rRange" min="5" max="120" step="5" value="30"><span class="val" id="rVal">30分</span></div></div>
+        <div class="hint">拖动顶部移动位置；点日期展开日历，点天气展开七日预报。</div>
+        <div class="st-foot"><button class="btn" id="resetPosBtn">复位位置</button><button class="btn danger" id="quitBtn">退出组件</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!--LUNAR_JS-->
+<script>
+(function(){
+  const ipc = (o) => {
+    try { if (window.chrome && window.chrome.webview) { window.chrome.webview.postMessage(o); return; } } catch(e){}
+    try { window.ipc && window.ipc.postMessage(JSON.stringify(o)); } catch(e){}
+  };
+  let cfg = {x:-1,y:24,width:310,height:88,opacity:0.88,city:'北京',latitude:39.9042,longitude:116.4074,refresh_min:30};
+  let viewYear, viewMonth, todayKey = '';
+  let weatherData = null, weatherTimer = null, activePanel = null;
+  const $ = id => document.getElementById(id);
+  const wk = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
+  const pad = n => String(n).padStart(2,'0');
+
+  function applyConfig(c){
+    cfg = Object.assign({}, cfg, c);
+    document.documentElement.style.setProperty('--op', String(cfg.opacity));
+    $('opRange').value = Math.round(cfg.opacity*100);
+    $('opVal').textContent = Math.round(cfg.opacity*100)+'%';
+    $('wRange').value = cfg.width;
+    $('wVal').textContent = cfg.width;
+    $('rRange').value = cfg.refresh_min;
+    $('rVal').textContent = cfg.refresh_min+'分';
+    $('fcCity').textContent = cfg.city || '未设置城市';
+  }
+  window.__deskcalApplyConfig = applyConfig;
+  applyConfig(cfg);
+
+  /* 天气图标 */
+  function icon(code, isDay){
+    const sun = '<circle cx="12" cy="12" r="4.2" fill="#F6C76B"/><g stroke="#F6C76B" stroke-width="1.6" stroke-linecap="round"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></g>';
+    const moon = '<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z" fill="#DCE6F7"/>';
+    const cloud = '<path d="M6.5 18h11a3.8 3.8 0 0 0 .4-7.58A5.5 5.5 0 0 0 7.4 9.3 4.4 4.4 0 0 0 6.5 18z" fill="#B5C3D6"/>';
+    const rain = '<g stroke="#6FA8FF" stroke-width="1.8" stroke-linecap="round"><path d="M8 20l-1 2M12.5 20l-1 2M17 20l-1 2"/></g>';
+    const snow = '<g fill="#D7EBFF"><circle cx="8" cy="21" r="1.1"/><circle cx="12.5" cy="21.8" r="1.1"/><circle cx="17" cy="21" r="1.1"/></g>';
+    const bolt = '<path d="M13 15l-3 4h2.5l-1 3 4-5h-2.5l1-2z" fill="#F6C76B"/>';
+    const wrap = inner => '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">'+inner+'</svg>';
+    if(code===0) return wrap(isDay?sun:moon);
+    if(code===1||code===2) return wrap((isDay?sun:moon)+'<g transform="translate(3,6) scale(.78)">'+cloud+'</g>');
+    if(code===3) return wrap(cloud);
+    if(code===45||code===48) return wrap(cloud+'<g stroke="#9AA8BD" stroke-width="1.4" stroke-linecap="round"><path d="M5 20h14M7 22h10"/></g>');
+    if((code>=51&&code<=67)||(code>=80&&code<=82)) return wrap(cloud+rain);
+    if((code>=71&&code<=77)||code===85||code===86) return wrap(cloud+snow);
+    if(code>=95) return wrap(cloud+bolt+rain);
+    return wrap(cloud);
+  }
+  function wdesc(code){
+    if(code===0) return '晴';
+    if(code===1) return '大部晴朗';
+    if(code===2) return '局部多云';
+    if(code===3) return '阴';
+    if(code===45||code===48) return '雾';
+    if(code>=51&&code<=57) return '毛毛雨';
+    if(code>=61&&code<=65) return '雨';
+    if(code===66||code===67) return '冻雨';
+    if(code>=71&&code<=77) return '雪';
+    if(code>=80&&code<=82) return '阵雨';
+    if(code===85||code===86) return '阵雪';
+    if(code>=95&&code<=99) return '雷阵雨';
+    return '—';
+  }
+
+  /* 农历 */
+  function lunarInfo(y,m,d){
+    let s, l, jq='', fest='', holiday='', isWork=false, lunarText='', gz='';
+    try{
+      s = Solar.fromYmd(y,m,d);
+      l = s.getLunar();
+      jq = l.getJieQi() || '';
+      const lf = l.getFestivals() || [], sf = s.getFestivals() || [];
+      fest = lf[0] || sf[0] || '';
+      const h = (typeof HolidayUtil !== 'undefined') ? HolidayUtil.getHoliday(y,m,d) : null;
+      if(h){ holiday = h.getName(); isWork = h.isWork(); }
+      lunarText = l.getMonthInChinese()+'月'+l.getDayInChinese();
+      gz = l.getYearInGanZhi()+'年 ['+l.getYearShengXiao()+']';
+    }catch(e){}
+    let short = lunarText, cls = '';
+    if(fest){ short = fest; cls='fest'; }
+    if(jq){ short = jq; cls='jq'; }
+    return {lunarText, jq, fest, holiday, isWork, short, cls, gz};
+  }
+
+  function renderClock(){
+    const now = new Date();
+    const y = now.getFullYear(), m = now.getMonth()+1, d = now.getDate();
+    const li = lunarInfo(y,m,d);
+    $('hm').textContent = pad(now.getHours())+':'+pad(now.getMinutes());
+    $('sec').textContent = ':'+pad(now.getSeconds());
+    $('dateText').textContent = m+'月'+d+'日 '+wk[now.getDay()].replace('星期','周');
+    let extra = li.lunarText;
+    let badge = '';
+    if(li.jq) badge = '<span class="badge">'+li.jq+'</span>';
+    else if(li.fest) badge = '<span class="badge holiday">'+li.fest+'</span>';
+    else if(li.holiday) badge = '<span class="badge holiday">'+li.holiday+(li.isWork?'·班':'')+'</span>';
+    $('lunarText').innerHTML = extra + badge;
+  }
+
+  function renderCalendar(){
+    const now = new Date();
+    const ty=now.getFullYear(), tm=now.getMonth()+1, td=now.getDate();
+    const y=viewYear, m=viewMonth;
+    $('calTitle').textContent = y+'年'+pad(m)+'月';
+    const li0 = lunarInfo(y,m,1);
+    $('calSub').textContent = li0.gz ? li0.gz.split(' ')[0] : '';
+    const first = new Date(y,m-1,1);
+    const offset = (first.getDay()+6)%7;
+    const days = new Date(y,m,0).getDate();
+    const prevDays = new Date(y,m-1,0).getDate();
+    const totalCells = Math.ceil((offset+days)/7)*7;
+    let html = '';
+    for(let i=0;i<totalCells;i++){
+      const idx = i-offset+1;
+      let cy=y, cm=m, cd=idx, other=false;
+      if(idx<1){ cm=m-1; if(cm<1){cm=12;cy--;} cd=prevDays+idx; other=true; }
+      if(idx>days){ cm=m+1; if(cm>12){cm=1;cy++;} cd=idx-days; other=true; }
+      const dow=i%7, info = lunarInfo(cy,cm,cd);
+      const isToday = (cy===ty&&cm===tm&&cd===td);
+      const cls = ['cell', dow>=5?'we':'', other?'other':'', isToday?'is-today':'', info.isWork?'work-tag':''].filter(Boolean).join(' ');
+      html += '<div class="'+cls+'"><span class="d">'+cd+'</span><span class="s '+info.cls+'">'+info.short+'</span></div>';
+    }
+    $('grid').innerHTML = html;
+  }
+
+  function renderWeather(){
+    if(!weatherData) return;
+    const c = weatherData.current, d = weatherData.daily;
+    const day = c.is_day !== 0;
+    $('wIcon').innerHTML = icon(c.weather_code, day);
+    $('temp').innerHTML = Math.round(c.temperature_2m)+'<small style="font-size:15px;color:var(--muted)">°</small>';
+    $('wdesc').textContent = wdesc(c.weather_code);
+    $('fcCity').textContent = cfg.city || '未设置城市';
+    $('fcUpdated').textContent = '更新 '+(c.time ? c.time.slice(11,16) : '');
+    let lo = 999, hi = -999;
+    for(let i=0;i<d.time.length;i++){ lo=Math.min(lo,d.temperature_2m_min[i]); hi=Math.max(hi,d.temperature_2m_max[i]); }
+    const span = Math.max(1, hi-lo);
+    let html = '';
+    for(let i=0;i<d.time.length;i++){
+      const dt = new Date(d.time[i]+'T12:00:00');
+      const label = i===0?'今天':(i===1?'明天':wk[dt.getDay()].replace('星期','周'));
+      const a = (d.temperature_2m_min[i]-lo)/span*100;
+      const b = (d.temperature_2m_max[i]-lo)/span*100;
+      html += '<div class="day'+(i===0?' now':'')+'">'+
+        '<div class="day-name">'+label+'<small>'+(dt.getMonth()+1)+'/'+dt.getDate()+'</small></div>'+
+        icon(d.weather_code[i], true)+
+        '<div class="day-desc">'+wdesc(d.weather_code[i])+'</div>'+
+        '<div class="range"><span class="lo">'+Math.round(d.temperature_2m_min[i])+'°</span>'+
+        '<div class="track"><div class="fill" style="left:'+a.toFixed(1)+'%;width:'+Math.max(6,b-a).toFixed(1)+'%"></div></div>'+
+        '<span class="hi">'+Math.round(d.temperature_2m_max[i])+'°</span></div></div>';
+    }
+    $('days').innerHTML = html;
+  }
+
+  async function loadWeather(){
+    try{
+      const url = 'https://api.open-meteo.com/v1/forecast?latitude='+cfg.latitude+'&longitude='+cfg.longitude+
+        '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,is_day'+
+        '&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=7';
+      const r = await fetch(url);
+      if(!r.ok) throw new Error(r.status);
+      weatherData = await r.json();
+      renderWeather();
+    }catch(e){
+      $('wdesc').textContent = '天气离线';
+    }
+  }
+  function resetWeatherTimer(){
+    if(weatherTimer) clearInterval(weatherTimer);
+    weatherTimer = setInterval(loadWeather, Math.max(5,cfg.refresh_min||30)*60000);
+  }
+
+  /* 展开/收起 */
+  function panelHeight(name){
+    if(name==='cal') return 88 + (6*41 + 60); // 顶栏 + 6 行日历 + 头/星期/边距
+    if(name==='forecast') return 88 + (7*39 + 46);
+    if(name==='settings') return 88 + 330;
+    return 88;
+  }
+  function setPanel(name){
+    activePanel = (activePanel === name) ? null : name;
+    ['cal','forecast','settings'].forEach(k=>$('panel-'+k).classList.toggle('open', k===activePanel));
+    $('zoneDate').classList.toggle('active', activePanel==='cal');
+    $('zoneWeather').classList.toggle('active', activePanel==='forecast');
+    $('gearBtn').classList.toggle('active', activePanel==='settings');
+    if(activePanel==='settings'){ $('cityInput').value = cfg.city || ''; $('results').innerHTML=''; }
+    if(activePanel==='cal') renderCalendar();
+    // 用实际内容高度同步窗口尺寸，避免留白或裁切
+    let h = 88;
+    if(activePanel){
+      const el = $('panel-'+activePanel);
+      h = 88 + Math.max(el.scrollHeight, el.getBoundingClientRect().height);
+    }
+    ipc({type:'resize', width:cfg.width, height:Math.ceil(h)+4});
+  }
+  $('zoneDate').onclick = ()=>setPanel('cal');
+  $('zoneWeather').onclick = ()=>setPanel('forecast');
+  $('gearBtn').onclick = ()=>setPanel('settings');
+  $('stClose').onclick = ()=>setPanel('settings');
+  $('prevM').onclick = ()=>{ viewMonth--; if(viewMonth<1){viewMonth=12;viewYear--;} renderCalendar(); };
+  $('nextM').onclick = ()=>{ viewMonth++; if(viewMonth>12){viewMonth=1;viewYear++;} renderCalendar(); };
+  $('curM').onclick = ()=>{ const n=new Date(); viewYear=n.getFullYear(); viewMonth=n.getMonth()+1; renderCalendar(); };
+
+  /* 拖动（与点击区分） */
+  const bar = $('bar');
+  let down=false, isDrag=false, sx=0, sy=0, lx=0, ly=0, pressZone=null;
+  bar.addEventListener('pointerdown', e=>{
+    if(e.button!==0 || e.target.closest('button,input')) return;
+    down=true; isDrag=false; sx=lx=e.clientX; sy=ly=e.clientY;
+    pressZone = e.target.closest('#zoneDate') ? 'cal' : (e.target.closest('#zoneWeather') ? 'forecast' : null);
+    bar.setPointerCapture(e.pointerId);
+  });
+  bar.addEventListener('pointermove', e=>{
+    if(!down) return;
+    if(!isDrag && Math.hypot(e.clientX-sx, e.clientY-sy) > 5){
+      isDrag=true; document.getElementById('app').classList.add('dragging');
+    }
+    if(isDrag) ipc({type:'drag', dx:e.clientX-lx, dy:e.clientY-ly});
+    lx=e.clientX; ly=e.clientY;
+  });
+  function endDrag(e){
+    if(!down) return;
+    down=false; document.getElementById('app').classList.remove('dragging');
+    try{ bar.releasePointerCapture(e.pointerId); }catch(_){}
+    if(!isDrag && pressZone) setPanel(pressZone);
+    pressZone=null;
+  }
+  bar.addEventListener('pointerup', endDrag);
+  bar.addEventListener('pointercancel', endDrag);
+  bar.addEventListener('contextmenu', e=>{ e.preventDefault(); if(activePanel!=='settings') setPanel('settings'); });
+
+  /* 设置 */
+  function saveSettings(patch){
+    cfg = Object.assign({}, cfg, patch);
+    applyConfig(cfg);
+    ipc({type:'save', config:cfg});
+  }
+  $('opRange').oninput = e=>saveSettings({opacity:Number(e.target.value)/100});
+  $('wRange').oninput = e=>{ saveSettings({width:Number(e.target.value)}); ipc({type:'resize',width:cfg.width,height:activePanel?panelHeight(activePanel):88}); };
+  $('rRange').oninput = e=>{ saveSettings({refresh_min:Number(e.target.value)}); resetWeatherTimer(); };
+  $('resetPosBtn').onclick = ()=>{ cfg.x=-1; cfg.y=24; ipc({type:'save',config:Object.assign({},cfg,{x:-1})}); location.reload(); };
+  $('quitBtn').onclick = ()=>ipc({type:'quit'});
+  async function searchCity(){
+    const q = $('cityInput').value.trim(); if(!q) return;
+    $('results').innerHTML = '<div class="hint" style="padding:5px 8px">检索中…</div>';
+    try{
+      const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(q)+'&count=8&language=zh&format=json');
+      const j = await r.json(), list = j.results || [];
+      if(!list.length){ $('results').innerHTML='<div class="hint" style="padding:5px 8px">未找到，试试更短关键词</div>'; return; }
+      $('results').innerHTML = list.map((c,i)=>'<div class="res" data-i="'+i+'"><span>'+c.name+'</span><small>'+[c.admin1,c.country].filter(Boolean).join(' · ')+'</small></div>').join('');
+      Array.from($('results').children).forEach(el=>{
+        el.onclick = ()=>{
+          const c = list[Number(el.dataset.i)];
+          saveSettings({city:c.name, latitude:c.latitude, longitude:c.longitude});
+          $('results').innerHTML=''; loadWeather(); setPanel('settings');
+        };
+      });
+    }catch(e){ $('results').innerHTML='<div class="hint" style="padding:5px 8px">搜索失败，检查网络</div>'; }
+  }
+  $('searchBtn').onclick = searchCity;
+  $('cityInput').addEventListener('keydown', e=>{ if(e.key==='Enter') searchCity(); });
+  $('locateBtn').onclick = async ()=>{
+    $('results').innerHTML='<div class="hint" style="padding:5px 8px">定位中…</div>';
+    try{
+      const r = await fetch('https://ipwho.is/?lang=zh-CN'), j = await r.json();
+      if(!j.success) throw new Error('fail');
+      saveSettings({city:j.city || j.region, latitude:j.latitude, longitude:j.longitude});
+      $('results').innerHTML=''; loadWeather(); setPanel('settings');
+    }catch(e){ $('results').innerHTML='<div class="hint" style="padding:5px 8px">定位失败，可手动搜索</div>'; }
+  };
+
+  /* 启动 */
+  const n0 = new Date();
+  viewYear = n0.getFullYear(); viewMonth = n0.getMonth()+1;
+  todayKey = n0.toDateString();
+  renderClock(); renderCalendar(); loadWeather(); resetWeatherTimer();
+  setInterval(()=>{
+    renderClock();
+    const now = new Date();
+    if(now.toDateString()!==todayKey){
+      todayKey = now.toDateString();
+      viewYear = now.getFullYear(); viewMonth = now.getMonth()+1;
+      renderCalendar(); loadWeather();
+    }
+  }, 1000);
+  ipc({type:'ready'});
+})();
+</script>
+</body>
+</html>
