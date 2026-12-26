@@ -12,6 +12,9 @@
 *.ilk
 *.d
 
+# Editor sidecars
+*.miora
+
 # IDE / OS
 .vscode/
 .idea/
